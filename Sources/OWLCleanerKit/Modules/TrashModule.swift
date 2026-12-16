@@ -18,13 +18,24 @@ public struct TrashModule: CleanupModule {
         scanner = DirectoryJunkScanner(moduleID: id, roots: roots, removalMode: .delete, defaultSelected: true)
     }
 
-    public func scan(progress: @Sendable @escaping (Double) -> Void) async -> ModuleScanResult {
-        await scanner.scan(progress: progress)
+    public func scan(context: ScanContext, progress: @Sendable @escaping (Double) -> Void) async -> ModuleScanResult {
+        await scanner.scan(context: context, progress: progress)
     }
+
+    public func reassess(_ item: CleanupItem, context: ScanContext) -> CleanupItem? {
+        scanner.reassess(item, context: context)
+    }
+
+    /// Items trashed within the last 7 days are opt-in (the user may still want
+    /// them back). Contents are not inspected: everything here is something the
+    /// user already chose to throw away.
+    public static let trashPolicy = DirectoryJunkScanner.RootPolicy(
+        recentlyAddedWindow: 7 * 86_400, inspectsContents: false)
 
     public static func standardRoots() -> [DirectoryJunkScanner.ScanRoot] {
         var roots: [DirectoryJunkScanner.ScanRoot] = [
-            .init(url: SystemPaths.home.appendingPathComponent(".Trash"), categoryID: bins.id)
+            .init(url: SystemPaths.home.appendingPathComponent(".Trash"), categoryID: bins.id,
+                  policy: trashPolicy)
         ]
         // Per-volume trashes: /Volumes/<name>/.Trashes/<uid>
         let uid = String(getuid())
@@ -34,7 +45,7 @@ public struct TrashModule: CleanupModule {
         )) ?? []
         for volume in volumes {
             let trash = volume.appendingPathComponent(".Trashes").appendingPathComponent(uid)
-            roots.append(.init(url: trash, categoryID: bins.id))
+            roots.append(.init(url: trash, categoryID: bins.id, policy: trashPolicy))
         }
         return roots
     }

@@ -26,6 +26,8 @@ struct DetailView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // One alert for every checkbox in the app (results and Large & Old).
+        .selectionReviewAlert()
     }
 }
 
@@ -35,9 +37,17 @@ private struct IdleHero: View {
     var body: some View {
         VStack(spacing: 24) {
             Spacer()
-            ZStack {
-                Circle().fill(Theme.gaugeGradient.opacity(0.18)).frame(width: 180, height: 180)
-                Text("🦉").font(.system(size: 96))
+            if let disk = model.startupVolume {
+                VStack(spacing: 12) {
+                    CapacityRing(volume: disk)
+                    capacityHint(disk)
+                }
+            } else {
+                // Until the first capacity read arrives (a few milliseconds).
+                ZStack {
+                    Circle().fill(Theme.gaugeGradient.opacity(0.18)).frame(width: 180, height: 180)
+                    Text("🦉").font(.system(size: 96))
+                }
             }
             VStack(spacing: 8) {
                 Text("Ready to tidy up")
@@ -61,6 +71,25 @@ private struct IdleHero: View {
             Spacer()
         }
         .padding(40)
+    }
+
+    @ViewBuilder
+    private func capacityHint(_ disk: VolumeInfo) -> some View {
+        switch disk.level {
+        case .normal:
+            Text("\(CapacityText.percent(disk.usedFraction)) of \(disk.name) used")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+        case .low:
+            Label("\(disk.name) is getting full", systemImage: "exclamationmark.circle.fill")
+                .font(.callout.weight(.medium))
+                .foregroundStyle(Theme.accentWarm)
+        case .critical:
+            Label("\(disk.name) is almost full — macOS needs free space to run well",
+                  systemImage: "exclamationmark.triangle.fill")
+                .font(.callout.weight(.medium))
+                .foregroundStyle(Theme.danger)
+        }
     }
 }
 

@@ -25,6 +25,8 @@ struct ContentView: View {
                 .help("Scan all locations again")
             }
         }
+        // Idempotent: the model keeps one monitor however often this view appears.
+        .task { model.startVolumeMonitoring() }
     }
 }
 
@@ -46,6 +48,14 @@ struct SidebarView: View {
                         SidebarRow(item: .module(module.id), title: module.title,
                                    systemImage: module.systemImage, bytes: model.bytes(forModule: module.id))
                         .tag(SidebarItem.module(module.id))
+                    }
+                }
+                if !model.volumes.isEmpty {
+                    Section("Storage") {
+                        ForEach(model.volumes) { volume in
+                            VolumeRow(volume: volume)
+                                .selectionDisabled()
+                        }
                     }
                 }
             }

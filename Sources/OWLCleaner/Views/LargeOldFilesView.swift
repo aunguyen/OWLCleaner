@@ -21,7 +21,7 @@ struct LargeOldFilesView: View {
             content
         }
         .confirmationDialog(
-            "Move \(selectedHere.count) files to the Trash?",
+            "Move \(Plural.count(selectedHere.count, "file")) to the Trash?",
             isPresented: $confirming,
             titleVisibility: .visible
         ) {
@@ -30,8 +30,20 @@ struct LargeOldFilesView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("These are your own files. They are moved to the Trash and can be recovered.")
+            Text(confirmationMessage)
         }
+    }
+
+    private var confirmationMessage: String {
+        var text = "These are your own files. They are moved to the Trash and can be recovered."
+        let flagged = selectedHere.filter(\.isFlagged)
+        if !flagged.isEmpty {
+            let names = flagged.prefix(3).map(\.displayName).joined(separator: ", ")
+            let more = flagged.count > 3 ? ", …" : ""
+            text += "\n\nIncludes \(Plural.count(flagged.count, "flagged file")) you chose (\(names)\(more)). "
+                + "Check each one first: apps may still need them."
+        }
+        return text
     }
 
     private var header: some View {
@@ -54,6 +66,7 @@ struct LargeOldFilesView: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.large)
+                .disabled(model.phase == .scanning || model.phase == .cleaning)
 
                 if !items.isEmpty {
                     Button {
@@ -86,22 +99,25 @@ struct LargeOldFilesView: View {
             List {
                 Section {
                     ForEach(items) { item in
-                        Toggle(isOn: Binding(get: { model.isSelected(item) }, set: { _ in model.toggle(item) })) {
-                            HStack {
-                                Text(item.displayName).lineLimit(1).truncationMode(.middle)
-                                Spacer()
-                                Text(ByteFormat.string(item.sizeBytes))
-                                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                            }
-                        }
-                        .toggleStyle(.checkbox)
+                        // Same row and selection path as the cache results:
+                        // flagged files ask before they can be selected.
+                        ItemRow(item: item, showsNote: false)
                     }
                 } header: {
-                    Text("\(items.count) files · \(ByteFormat.string(items.reduce(0) { $0 + $1.sizeBytes }))")
+                    HStack {
+                        Text("\(Plural.count(items.count, "file")) · \(ByteFormat.string(items.reduce(0) { $0 + $1.sizeBytes }))")
+                        let flagged = items.filter(\.isFlagged)
+                        if !flagged.isEmpty {
+                            let severity = flagged.compactMap(\.highestSeverity).max() ?? .caution
+                            Label("\(flagged.count) need review", systemImage: Theme.symbol(for: severity))
+                                .foregroundStyle(Theme.color(for: severity))
+                        }
+                    }
                 }
             }
             .listStyle(.inset)
             .scrollContentBackground(.hidden)
+            .disabled(model.phase == .cleaning)
         }
     }
 

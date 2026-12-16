@@ -22,8 +22,7 @@ public struct Cleaner: Sendable {
 
             case let .allowed(url):
                 if dryRun {
-                    outcome.removed.append(url)
-                    outcome.freedBytes += item.sizeBytes
+                    outcome.record(item, at: url)
                     continue
                 }
                 do {
@@ -31,8 +30,7 @@ public struct Cleaner: Sendable {
                     case .delete: try remover.removeItem(at: url)
                     case .trash: try remover.trashItem(at: url)
                     }
-                    outcome.removed.append(url)
-                    outcome.freedBytes += item.sizeBytes
+                    outcome.record(item, at: url)
                 } catch {
                     outcome.failures.append(
                         CleanFailure(url: item.url, reason: error.localizedDescription)
@@ -41,5 +39,16 @@ public struct Cleaner: Sendable {
             }
         }
         return outcome
+    }
+}
+
+private extension CleanOutcome {
+    mutating func record(_ item: CleanupItem, at url: URL) {
+        removed.append(url)
+        freedBytes += item.sizeBytes
+        if item.removalMode == .trash {
+            trashedCount += 1
+            trashedBytes += item.sizeBytes
+        }
     }
 }

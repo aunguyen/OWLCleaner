@@ -22,27 +22,49 @@ public struct DeveloperModule: CleanupModule {
         scanner = DirectoryJunkScanner(moduleID: id, roots: roots, removalMode: .delete, defaultSelected: true)
     }
 
-    public func scan(progress: @Sendable @escaping (Double) -> Void) async -> ModuleScanResult {
-        await scanner.scan(progress: progress)
+    public func scan(context: ScanContext, progress: @Sendable @escaping (Double) -> Void) async -> ModuleScanResult {
+        await scanner.scan(context: context, progress: progress)
     }
+
+    public func reassess(_ item: CleanupItem, context: ScanContext) -> CleanupItem? {
+        scanner.reassess(item, context: context)
+    }
+
+    private static let xcode = "com.apple.dt.Xcode"
+
+    /// DerivedData: opt-in while Xcode runs or after a build in the last hour.
+    public static let derivedDataPolicy = DirectoryJunkScanner.RootPolicy(
+        ownerBundleIDPrefixes: [xcode], activityWindow: 3_600)
+    /// Device symbols: opt-in while Xcode runs (it may be reading them).
+    public static let deviceSupportPolicy = DirectoryJunkScanner.RootPolicy(
+        ownerBundleIDPrefixes: [xcode])
+    /// Simulator caches: opt-in while Xcode or the Simulator runs.
+    public static let simulatorPolicy = DirectoryJunkScanner.RootPolicy(
+        ownerBundleIDPrefixes: [xcode, "com.apple.iphonesimulator"])
+    /// npm / Yarn / pip / Homebrew / CocoaPods: opt-in if used in the last hour.
+    public static let packageCachePolicy = DirectoryJunkScanner.RootPolicy(activityWindow: 3_600)
+    /// Gradle: opt-in while Android Studio / a JetBrains IDE runs, or if used in the last hour.
+    public static let gradlePolicy = DirectoryJunkScanner.RootPolicy(
+        ownerBundleIDPrefixes: ["com.google.android.studio", "com.jetbrains."], activityWindow: 3_600)
 
     public static func standardRoots() -> [DirectoryJunkScanner.ScanRoot] {
         let home = SystemPaths.home
-        func root(_ path: String, _ category: CleanupCategory) -> DirectoryJunkScanner.ScanRoot {
-            .init(url: home.appendingPathComponent(path), categoryID: category.id)
+        func root(_ path: String, _ category: CleanupCategory,
+                  _ policy: DirectoryJunkScanner.RootPolicy) -> DirectoryJunkScanner.ScanRoot {
+            .init(url: home.appendingPathComponent(path), categoryID: category.id, policy: policy)
         }
         return [
-            root("Library/Developer/Xcode/DerivedData", derivedData),
-            root("Library/Developer/Xcode/iOS DeviceSupport", deviceSupport),
-            root("Library/Developer/Xcode/watchOS DeviceSupport", deviceSupport),
-            root("Library/Developer/Xcode/tvOS DeviceSupport", deviceSupport),
-            root("Library/Developer/CoreSimulator/Caches", simulators),
-            root(".npm/_cacache", packages),
-            root("Library/Caches/Yarn", packages),
-            root("Library/Caches/pip", packages),
-            root("Library/Caches/Homebrew", packages),
-            root("Library/Caches/CocoaPods", packages),
-            root(".gradle/caches", packages),
+            root("Library/Developer/Xcode/DerivedData", derivedData, derivedDataPolicy),
+            root("Library/Developer/Xcode/iOS DeviceSupport", deviceSupport, deviceSupportPolicy),
+            root("Library/Developer/Xcode/watchOS DeviceSupport", deviceSupport, deviceSupportPolicy),
+            root("Library/Developer/Xcode/tvOS DeviceSupport", deviceSupport, deviceSupportPolicy),
+            root("Library/Developer/CoreSimulator/Caches", simulators, simulatorPolicy),
+            root(".npm/_cacache", packages, packageCachePolicy),
+            root("Library/Caches/Yarn", packages, packageCachePolicy),
+            root("Library/Caches/pip", packages, packageCachePolicy),
+            root("Library/Caches/Homebrew", packages, packageCachePolicy),
+            root("Library/Caches/CocoaPods", packages, packageCachePolicy),
+            root(".gradle/caches", packages, gradlePolicy),
         ]
     }
 }

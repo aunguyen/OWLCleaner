@@ -67,7 +67,7 @@ struct DirectoryJunkScannerTests {
         #expect(byCategory["logs"]?.count == 1)
     }
 
-    @Test("regenerable-but-costly items are offered but NOT auto-selected, with a note")
+    @Test("regenerable-but-costly items are offered but NOT auto-selected, with a warning")
     func cautionItemsAreOptIn() async {
         let box = TempSandbox()
         let caches = box.makeDir("Caches")
@@ -85,7 +85,8 @@ struct DirectoryJunkScannerTests {
         let playwright = result.items.first { $0.displayName == "ms-playwright" }
         let swiftpm = result.items.first { $0.displayName == "org.swift.swiftpm" }
         #expect(playwright?.defaultSelected == false)
-        #expect(playwright?.note != nil)
+        // The caution now lives in warnings (shown on the row and in the alert).
+        #expect(playwright?.warnings.contains { $0.kind == .costlyToRegenerate && $0.severity == .caution } == true)
         #expect(swiftpm?.defaultSelected == true)
         #expect(swiftpm?.note == nil)
     }
